@@ -1,0 +1,8 @@
+[
+  { "name": "1-start.jpg", "query": "?shot=start&seed=1" },
+  { "name": "2-play.jpg", "query": "?shot=play&seed=1" },
+  { "name": "3-map.jpg", "query": "?shot=map&seed=1" },
+  { "name": "4-system.jpg", "query": "?shot=system&seed=1" },
+  { "name": "5-planet.jpg", "query": "?shot=planet&seed=1" },
+  { "name": "6-end.jpg", "query": "?shot=end&seed=1" }
+]

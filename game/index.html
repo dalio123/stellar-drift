@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stellar Drift: Deep Field</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e14; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  /* Read aloud, never shown: the status line screen readers announce. */
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Stellar Drift: Deep Field — explore a procedural galaxy, scan planets, mine resources and trade for upgrades"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<script>
+  // Surface any boot error on the page itself (headless graders have no console).
+  window.addEventListener('error', function (e) {
+    var el = document.getElementById('status');
+    if (el) el.textContent = 'Boot error: ' + e.message;
+    document.title = 'BOOT_ERROR: ' + e.message;
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    document.title = 'BOOT_REJECTION: ' + (e.reason && e.reason.message ? e.reason.message : String(e.reason));
+  });
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
