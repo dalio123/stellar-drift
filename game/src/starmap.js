@@ -112,7 +112,7 @@ export function starmapDraw(starmap, world, ctx, canvas) {
 
   // Draw connections between nearby systems (subtle lines)
   ctx.strokeStyle = 'rgba(100, 120, 160, 0.15)';
-  ctx.lineWidth = 1 / camera.zoom;
+  ctx.lineWidth = 1;
   for (let i = 0; i < galaxy.length; i++) {
     for (let j = i + 1; j < galaxy.length; j++) {
       const a = galaxy[i];
@@ -153,7 +153,7 @@ export function starmapDraw(starmap, world, ctx, canvas) {
     // Hover highlight
     if (system.id === starmap.hoverSystemId && system.id !== starmap.selectedSystemId) {
       ctx.strokeStyle = 'rgba(79, 195, 247, 0.6)';
-      ctx.lineWidth = 2 / camera.zoom;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(sx, sy, size * 2.5, 0, Math.PI * 2);
       ctx.stroke();
@@ -177,7 +177,7 @@ export function starmapDraw(starmap, world, ctx, canvas) {
     // Visited marker
     if (system.isVisited) {
       ctx.strokeStyle = '#4fc3f7';
-      ctx.lineWidth = 1.5 / camera.zoom;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.arc(sx, sy, size * 1.8, 0, Math.PI * 2);
       ctx.stroke();
@@ -186,7 +186,7 @@ export function starmapDraw(starmap, world, ctx, canvas) {
     // Current system indicator
     if (system.id === ship.currentSystemId) {
       ctx.strokeStyle = '#f2c94c';
-      ctx.lineWidth = 2 / camera.zoom;
+      ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(sx, sy, size * 2.5, 0, Math.PI * 2);
       ctx.stroke();
@@ -203,7 +203,7 @@ export function starmapDraw(starmap, world, ctx, canvas) {
     // Trade station marker
     if (system.tradeStation) {
       ctx.fillStyle = '#4fc3f7';
-      ctx.font = `${Math.max(10, 12 / camera.zoom)}px system-ui`;
+      ctx.font = `${Math.max(8, 12 * camera.zoom)}px system-ui`;
       ctx.textAlign = 'center';
       ctx.fillText('◆', sx, sy + size * 3.5);
     }

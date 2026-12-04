@@ -29,25 +29,50 @@ export function createInput(target) {
   let actions = 0;
 
   window.addEventListener('keydown', (event) => {
-    if (ROTATE_LEFT.has(event.code)) rotateLeft = true;
-    else if (ROTATE_RIGHT.has(event.code)) rotateRight = true;
-    else if (THRUST.has(event.code)) thrust = true;
-    else if (CONFIRM.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_CONFIRM | ACTION_DOCK;
-    } else if (PAUSE.has(event.code)) {
+    let handled = false;
+    if (ROTATE_LEFT.has(event.code)) {
+      rotateLeft = true;
+      handled = true;
+    }
+    if (ROTATE_RIGHT.has(event.code)) {
+      rotateRight = true;
+      handled = true;
+    }
+    if (THRUST.has(event.code)) {
+      thrust = true;
+      handled = true;
+    }
+    if (CONFIRM.has(event.code)) {
+      if (!event.repeat) actions |= ACTION_CONFIRM;
+      if (event.code === 'Space' && !event.repeat) actions |= ACTION_DOCK;
+      handled = true;
+    }
+    if (PAUSE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_PAUSE;
-    } else if (STARMAP.has(event.code)) {
+      if (event.code === 'Escape' && !event.repeat) actions |= ACTION_BACK;
+      handled = true;
+    }
+    if (STARMAP.has(event.code)) {
       if (!event.repeat) actions |= ACTION_STARMAP;
-    } else if (BACK.has(event.code)) {
+      handled = true;
+    }
+    if (BACK.has(event.code)) {
       if (!event.repeat) actions |= ACTION_BACK;
-    } else if (CODEX.has(event.code)) {
+      handled = true;
+    }
+    if (CODEX.has(event.code)) {
       if (!event.repeat) actions |= ACTION_CODEX;
-    } else if (UP.has(event.code)) {
+      handled = true;
+    }
+    if (UP.has(event.code)) {
       if (!event.repeat) actions |= ACTION_UP;
-    } else if (DOWN.has(event.code)) {
+      handled = true;
+    }
+    if (DOWN.has(event.code)) {
       if (!event.repeat) actions |= ACTION_DOWN;
-    } else return;
-    event.preventDefault();
+      handled = true;
+    }
+    if (handled) event.preventDefault();
   });
 
   window.addEventListener('keyup', (event) => {

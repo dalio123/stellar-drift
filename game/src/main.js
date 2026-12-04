@@ -4,17 +4,17 @@
 // stages that scene instead of running the loop, paints it twice and sets window.__shotReady.
 import { BEST_KEY, SAVE_KEY, SCREEN, STEP, MAX_FRAME, PALETTE } from './config.js';
 import { createRandom } from './random.js';
-import { createWorld, SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSED, SCREEN_OVER, SCREEN_STARMAP, SCREEN_SYSTEM, SCREEN_PLANET, SCREEN_ECONOMY, EVENT_OVER, EVENT_PLANET_DOCK, EVENT_TRADE } from './world.js';
+import { createWorld, SCREEN_TITLE, SCREEN_PAUSED, SCREEN_OVER, SCREEN_STARMAP, SCREEN_SYSTEM, SCREEN_PLANET, SCREEN_ECONOMY, EVENT_OVER, EVENT_PLANET_DOCK, EVENT_TRADE } from './world.js';
 import { ACTION_CONFIRM, ACTION_PAUSE, ACTION_STARMAP, ACTION_DOCK, ACTION_BACK, ACTION_CODEX, ACTION_UP, ACTION_DOWN, createInput } from './input.js';
 import { createRenderer } from './render.js';
 import { stageShot } from './shots.js';
-import { createStarmap, starmapHandleInput, starmapDraw } from './starmap.js';
-import { createShip, shipUpdate, shipDraw, shipGetCargoTotal, shipGetCargoCapacity, shipAddCargo, shipRemoveCargo, shipPay, shipEarn, shipRefuel, shipBuyUpgrade } from './ship.js';
-import { createSystem, systemUpdate, systemDraw, systemFindPlanetAt, systemFindTradeStationAt } from './system.js';
-import { createPlanetDock, planetDockEnter, planetDockExit, planetDockUpdate, planetDockDraw } from './planetDock.js';
-import { createEconomy, economyEnter, economyExit, economyUpdate, economyDraw } from './economy.js';
-import { createHUD, hudUpdate, hudAddCreditPopup, hudShowDiscovery, hudDraw } from './hud.js';
-import { createBackground, backgroundUpdate, backgroundDraw, createTitleBackground, titleBackgroundUpdate, titleBackgroundDraw } from './background.js';
+import { createStarmap, starmapHandleInput } from './starmap.js';
+
+import { createSystem, systemUpdate } from './system.js';
+import { createPlanetDock, planetDockEnter, planetDockExit, planetDockUpdate } from './planetDock.js';
+import { createEconomy, TRADE_MODE, economyEnter, economyExit, economyUpdate } from './economy.js';
+import { createHUD, hudUpdate, hudShowDiscovery } from './hud.js';
+import { createBackground, backgroundUpdate, createTitleBackground, titleBackgroundUpdate } from './background.js';
 import { createCodex, codexAddEntry, codexUpdate, codexDraw } from './codex.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -25,12 +25,13 @@ const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
 
-const world = createWorld(createRandom(seed));
+const world = createWorld(createRandom(seed), seed);
 const renderer = createRenderer(canvas);
 
 // Game systems
 const starmap = createStarmap();
-const systemView = createSystem(world.state.currentSystem, seed);
+const systemView = createSystem(world.state.ship.system, seed);
+world.state.currentSystem = systemView;
 const planetDock = createPlanetDock();
 const economy = createEconomy();
 const hud = createHUD();
@@ -83,6 +84,10 @@ function saveGame() {
       discoveryLog: state.discoveryLog,
       galaxyVisited: state.galaxy.map(s => s.isVisited),
       galaxyTradeStations: state.galaxy.map(s => s.tradeStation),
+      galaxyPlanets: state.galaxy.map(system => system.planets.map(planet => ({
+        isScanned: Boolean(planet.isScanned),
+        resources: planet.resources || null,
+      }))),
     };
     window.localStorage.setItem(SAVE_KEY, JSON.stringify(saveData));
   } catch {
@@ -109,47 +114,72 @@ function runGame() {
   let best = readBest();
   let accumulator = 0;
   let last = performance.now();
+  let pendingActions = 0;
+  let pendingMouse = null;
+  let saveTimer = 0;
 
   function announce(message) {
     status.textContent = message;
   }
 
-  function startGame() {
-    // Try to load save
-    const save = readSave();
-    if (save && save.seed === seed) {
-      loadSave(save);
-      announce('Game loaded. Press M for starmap.');
-    } else {
-      world.reset();
-      announce('New game started. Press M for starmap.');
-    }
-    accumulator = 0;
-    screen = SCREEN_SYSTEM; // Start in system view
-    world.state.screen = SCREEN_SYSTEM;
+  function resetRunViews() {
+    Object.assign(systemView, createSystem(world.state.ship.system, seed));
+    world.state.currentSystem = systemView;
+    Object.assign(starmap, createStarmap());
+    starmap.onJump = jumpToSystem;
+    Object.assign(planetDock, createPlanetDock());
+    Object.assign(economy, createEconomy());
+    Object.assign(hud, createHUD());
+    Object.assign(background, createBackground(seed));
+    Object.assign(titleBackground, createTitleBackground(seed));
+    Object.assign(codex, createCodex());
   }
 
   function loadSave(save) {
-    world.state.ship.score = save.score;
-    world.state.ship.credits = save.credits;
-    world.state.ship.fuel = save.fuel;
-    world.state.ship.cargo = save.cargo;
-    world.state.ship.upgrades = save.upgrades;
-    world.state.ship.currentSystemId = save.currentSystemId;
-    world.state.ship.x = save.shipPos.x;
-    world.state.ship.y = save.shipPos.y;
-    world.state.ship.maxFuel = 100 * save.upgrades.tank;
-    world.state.discoveryLog = save.discoveryLog || [];
-    // Restore galaxy visited state
-    for (let i = 0; i < world.state.galaxy.length; i++) {
-      world.state.galaxy[i].isVisited = save.galaxyVisited[i] || false;
-      world.state.galaxy[i].tradeStation = save.galaxyTradeStations[i] || false;
+    if (!save || !save.shipPos || !save.upgrades || !Number.isInteger(save.currentSystemId)) return false;
+    const ship = world.state.ship;
+    ship.score = Number(save.score) || 0;
+    ship.credits = Number(save.credits) || 0;
+    ship.fuel = Math.max(0, Number(save.fuel) || 0);
+    ship.cargo = save.cargo && typeof save.cargo === 'object' ? save.cargo : {};
+    ship.upgrades = { thrust: 1, tank: 1, scanner: 1, cargo: 1, ...save.upgrades };
+    ship.maxFuel = 100 * ship.upgrades.tank;
+    ship.currentSystemId = save.currentSystemId;
+    ship.x = Number(save.shipPos.x) || 0;
+    ship.y = Number(save.shipPos.y) || 0;
+    world.state.discoveryLog = Array.isArray(save.discoveryLog) ? save.discoveryLog : [];
+    for (let i = 0; i < world.state.galaxy.length; i += 1) {
+      world.state.galaxy[i].isVisited = Boolean(save.galaxyVisited?.[i]);
+      world.state.galaxy[i].tradeStation = Boolean(save.galaxyTradeStations?.[i]);
+      for (let j = 0; j < world.state.galaxy[i].planets.length; j += 1) {
+        const savedPlanet = save.galaxyPlanets?.[i]?.[j];
+        if (savedPlanet) {
+          world.state.galaxy[i].planets[j].isScanned = Boolean(savedPlanet.isScanned);
+          if (savedPlanet.resources) world.state.galaxy[i].planets[j].resources = { ...savedPlanet.resources };
+        }
+      }
     }
-    // Update current system reference
-    world.state.ship.system = world.state.galaxy.find(s => s.id === save.currentSystemId) || world.state.galaxy[0];
-    world.state.currentSystem = world.state.ship.system;
-    // Recreate system view
-    Object.assign(systemView, createSystem(world.state.currentSystem, seed));
+    ship.system = world.state.galaxy.find(system => system.id === save.currentSystemId) || world.state.galaxy[0];
+    ship.currentSystemId = ship.system.id;
+    world.state.currentSystem = ship.system;
+    resetRunViews();
+    codex.entries = world.state.discoveryLog.slice();
+    return true;
+  }
+
+  function startGame() {
+    const save = readSave();
+    if (!save || save.seed !== seed || !loadSave(save)) {
+      world.reset();
+      resetRunViews();
+      announce('New game started. Press M for starmap.');
+    } else {
+      announce('Game loaded. Press M for starmap.');
+    }
+    accumulator = 0;
+    pendingActions = 0;
+    screen = SCREEN_SYSTEM;
+    world.state.screen = SCREEN_SYSTEM;
   }
 
   function endGame() {
@@ -159,144 +189,135 @@ function runGame() {
       best = world.state.ship.score;
       saveBest(best);
     }
-    announce(`Game over. Score ${world.state.ship.score}. Best ${best}. Press R to restart.`);
-    // Clear save on game over
+    announce(`Game over. Score ${world.state.ship.score}. Best ${best}. Press Space to restart.`);
     try { window.localStorage.removeItem(SAVE_KEY); } catch {}
   }
 
   function handleActions() {
-    const actions = input.takeActions();
-    const held = input.getHeld();
-    const mouse = input.getMouse();
+    pendingActions |= input.takeActions();
+    const actions = pendingActions;
+    const mouseNow = input.getMouse();
+    pendingMouse = {
+      ...mouseNow,
+      mouseClicked: mouseNow.mouseClicked || Boolean(pendingMouse?.mouseClicked),
+      wheelDelta: mouseNow.wheelDelta || pendingMouse?.wheelDelta || 0,
+    };
 
-    // Global actions
     if (actions & ACTION_CONFIRM && (screen === SCREEN_TITLE || screen === SCREEN_OVER)) {
       startGame();
       return;
     }
     if (actions & ACTION_PAUSE && screen === SCREEN_SYSTEM) {
+      pendingActions &= ~(ACTION_PAUSE | ACTION_BACK);
       screen = SCREEN_PAUSED;
       world.state.screen = SCREEN_PAUSED;
       announce('Paused.');
       return;
     }
     if (actions & (ACTION_PAUSE | ACTION_CONFIRM) && screen === SCREEN_PAUSED) {
+      pendingActions &= ~(ACTION_PAUSE | ACTION_CONFIRM | ACTION_BACK);
       screen = SCREEN_SYSTEM;
       world.state.screen = SCREEN_SYSTEM;
       announce('Playing.');
       return;
     }
-    if (actions & ACTION_CODEX) {
-      // Codex toggle handled in codexUpdate
-    }
     if (actions & ACTION_BACK && screen === SCREEN_STARMAP) {
+      pendingActions &= ~(ACTION_BACK | ACTION_PAUSE);
       screen = SCREEN_SYSTEM;
       world.state.screen = SCREEN_SYSTEM;
       return;
     }
     if (actions & ACTION_BACK && screen === SCREEN_ECONOMY) {
-      screen = SCREEN_SYSTEM;
-      world.state.screen = SCREEN_SYSTEM;
-      economyExit(economy);
-      world.state.tradeStation = null;
-      return;
-    }
-
-    // Screen-specific actions
-    if (screen === SCREEN_SYSTEM) {
-      if (actions & ACTION_STARMAP) {
-        screen = SCREEN_STARMAP;
-        world.state.screen = SCREEN_STARMAP;
-        // Center starmap on current system
-        const sys = world.state.ship.system;
-        starmap.camera.x = sys.x;
-        starmap.camera.y = sys.y;
-        starmap.zoomTarget = 1;
-        starmap.camera.zoom = 1;
-        return;
-      }
-      if (actions & ACTION_DOCK && world.state.ship.canDock && world.state.ship.dockedPlanet) {
-        planetDockEnter(planetDock, world.state.ship.dockedPlanet, world.state.ship);
-        world.state.dockedPlanet = world.state.ship.dockedPlanet;
-        screen = SCREEN_PLANET;
-        world.state.screen = SCREEN_PLANET;
-        return;
-      }
-    }
-
-    if (screen === SCREEN_PLANET) {
-      if (actions & ACTION_BACK) {
-        planetDockExit(planetDock);
-        world.state.ship.isDocked = false;
-        world.state.ship.dockedPlanet = null;
-        world.state.dockedPlanet = null;
+      pendingActions &= ~(ACTION_BACK | ACTION_PAUSE);
+      if (economy.mode !== TRADE_MODE.MAIN) {
+        economy.mode = TRADE_MODE.MAIN;
+        economy.selectedItem = 0;
+      } else {
         screen = SCREEN_SYSTEM;
         world.state.screen = SCREEN_SYSTEM;
-        return;
-      }
-    }
-
-    if (screen === SCREEN_ECONOMY) {
-      if (actions & ACTION_BACK) {
         economyExit(economy);
         world.state.tradeStation = null;
-        screen = SCREEN_SYSTEM;
-        world.state.screen = SCREEN_SYSTEM;
-        return;
       }
+      return;
+    }
+    if (screen === SCREEN_SYSTEM && actions & ACTION_STARMAP) {
+      pendingActions &= ~ACTION_STARMAP;
+      screen = SCREEN_STARMAP;
+      world.state.screen = SCREEN_STARMAP;
+      const current = world.state.ship.system;
+      starmap.camera.x = current.x;
+      starmap.camera.y = current.y;
+      starmap.zoomTarget = 1;
+      starmap.camera.zoom = 1;
+      return;
+    }
+    if (screen === SCREEN_PLANET && actions & ACTION_BACK) {
+      pendingActions &= ~(ACTION_BACK | ACTION_PAUSE);
+      planetDockExit(planetDock);
+      world.state.ship.isDocked = false;
+      world.state.ship.dockedPlanet = null;
+      world.state.dockedPlanet = null;
+      screen = SCREEN_SYSTEM;
+      world.state.screen = SCREEN_SYSTEM;
     }
   }
 
   function step() {
     if (screen === SCREEN_TITLE) {
-      world.step(STEP, { rotateLeft: false, rotateRight: false, thrust: false }, true);
       titleBackgroundUpdate(titleBackground, STEP);
       return;
     }
 
-    // Build input object for world step
+    const actions = pendingActions;
+    pendingActions = 0;
+    const mouse = pendingMouse || input.getMouse();
+    pendingMouse = null;
     const held = input.getHeld();
-    const actions = input.takeActions(); // Already taken in handleActions, but we need fresh for step
     const inputObj = {
       rotateLeft: held.rotateLeft,
       rotateRight: held.rotateRight,
       thrust: held.thrust,
-      dock: actions & ACTION_DOCK,
-      starmap: actions & ACTION_STARMAP,
-      back: actions & ACTION_BACK,
-      upPressed: actions & ACTION_UP,
-      downPressed: actions & ACTION_DOWN,
-      confirmPressed: actions & ACTION_CONFIRM,
-      mineKey: actions & ACTION_DOCK, // Space also mines when docked
-      codexToggle: actions & ACTION_CODEX,
-      scrollUp: actions & ACTION_UP,
-      scrollDown: actions & ACTION_DOWN,
+      dock: Boolean(actions & ACTION_DOCK),
+      starmap: Boolean(actions & ACTION_STARMAP),
+      back: Boolean(actions & ACTION_BACK),
+      upPressed: Boolean(actions & ACTION_UP),
+      downPressed: Boolean(actions & ACTION_DOWN),
+      confirmPressed: Boolean(actions & ACTION_CONFIRM),
+      mineKey: Boolean(actions & ACTION_DOCK),
+      codexToggle: Boolean(actions & ACTION_CODEX),
+      scrollUp: Boolean(actions & ACTION_UP),
+      scrollDown: Boolean(actions & ACTION_DOWN),
     };
 
+    if (screen === SCREEN_SYSTEM) systemUpdate(systemView, STEP);
     const events = world.step(STEP, inputObj, false);
 
-    // Update systems based on screen
+    if (events & EVENT_PLANET_DOCK) {
+      planetDockEnter(planetDock, world.state.dockedPlanet, world.state.ship);
+      inputObj.mineKey = false;
+      announce(`Docked at ${world.state.dockedPlanet.name}. Press SPACE to scan/mine.`);
+    } else if (events & EVENT_TRADE) {
+      economyEnter(economy, world.state.tradeStation, world.state.ship);
+      announce('Trade station accessed.');
+    }
+
+    screen = world.state.screen;
+
     switch (screen) {
       case SCREEN_SYSTEM:
-        systemUpdate(systemView, STEP);
-        // Update ship physics
-        shipUpdate(world.state.ship, STEP, inputObj, systemView);
-        // Update background with camera following ship
         backgroundUpdate(background, STEP, { x: world.state.ship.vx, y: world.state.ship.vy });
-        // Update HUD
         hudUpdate(hud, STEP, world.state.ship, world);
-        // Update codex
         codexUpdate(codex, inputObj);
         break;
 
       case SCREEN_STARMAP:
         starmapHandleInput(starmap, { ...mouse, ...inputObj }, canvas, world);
+        screen = world.state.screen;
         break;
 
       case SCREEN_PLANET:
         planetDockUpdate(planetDock, STEP, inputObj, world.state.ship, world);
-        // Check for scan completion
-        if (planetDock.mode === 1 && planetDock.scanResults) { // SCAN_COMPLETE
+        if (planetDock.mode === 1 && planetDock.scanResults && !planetDock.scanResults.announced) {
           codexAddEntry(codex, {
             name: planetDock.planet.name,
             type: planetDock.planet.type,
@@ -306,11 +327,11 @@ function runGame() {
             timestamp: Date.now(),
           });
           hudShowDiscovery(hud, planetDock.planet.name, planetDock.scanResults.value);
-          planetDock.scanResults = null; // Only trigger once
+          planetDock.scanResults.announced = true;
         }
         break;
 
-      case SCREEN_ECONOMY:
+      case SCREEN_ECONOMY: {
         const econResult = economyUpdate(economy, STEP, inputObj, world.state.ship);
         if (econResult === 'exit') {
           economyExit(economy);
@@ -319,17 +340,16 @@ function runGame() {
           world.state.screen = SCREEN_SYSTEM;
         }
         break;
+      }
     }
 
     if (events & EVENT_OVER) endGame();
-    else if (events & EVENT_PLANET_DOCK) {
-      announce(`Docked at ${world.state.dockedPlanet.name}. Press SPACE to scan/mine.`);
-    } else if (events & EVENT_TRADE) {
-      announce('Trade station accessed.');
-    }
 
-    // Auto-save periodically
-    if (Math.random() < 0.001) saveGame();
+    saveTimer += STEP;
+    if (saveTimer >= 5) {
+      saveTimer = 0;
+      saveGame();
+    }
   }
 
   function frame(now) {
@@ -346,7 +366,6 @@ function runGame() {
       accumulator = 0;
     }
 
-    // Render
     const camera = { x: world.state.ship.x, y: world.state.ship.y, zoom: 1 };
     renderer.draw(world.state, screen, best, {
       systemView,
@@ -366,20 +385,21 @@ function runGame() {
     if (document.hidden && screen === SCREEN_SYSTEM) {
       screen = SCREEN_PAUSED;
       world.state.screen = SCREEN_PAUSED;
+      saveGame();
       announce('Paused.');
     }
   });
+  window.addEventListener('pagehide', saveGame);
 
   announce('Stellar Drift: Deep Field. Press Space to start. M for starmap.');
   requestAnimationFrame(frame);
 }
-
 function jumpToSystem(targetSystem, fuelCost) {
   const ship = world.state.ship;
   ship.fuel -= fuelCost;
   ship.currentSystemId = targetSystem.id;
   ship.system = targetSystem;
-  world.state.currentSystem = targetSystem;
+  world.state.currentSystem = systemView;
   ship.x = 0;
   ship.y = 0;
   ship.vx = 0;
@@ -391,6 +411,7 @@ function jumpToSystem(targetSystem, fuelCost) {
 
   // Recreate system view
   Object.assign(systemView, createSystem(targetSystem, seed));
+  targetSystem.isVisited = true;
 
   // Update starmap
   starmap.selectedSystemId = -1;

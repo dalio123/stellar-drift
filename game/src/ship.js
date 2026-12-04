@@ -1,5 +1,5 @@
 // ship.js: Ship physics - rotation, thrust, inertia, fuel consumption, particles
-import { SYSTEM_THRUST, FUEL_CONSUMPTION_PER_SECOND, MAX_FUEL } from './config.js';
+import { SYSTEM_THRUST, FUEL_CONSUMPTION_PER_SECOND, MAX_FUEL, PLANET_RADIUS_SCALE } from './config.js';
 
 export function createShip() {
   return {
@@ -46,8 +46,8 @@ export function shipUpdate(ship, dt, input, system) {
   if (ship.isDocked) return;
 
   // Handle rotation input
-  if (input.rotateLeft) ship.rotatingLeft = true;
-  if (input.rotateRight) ship.rotatingRight = true;
+  ship.rotatingLeft = Boolean(input.rotateLeft);
+  ship.rotatingRight = Boolean(input.rotateRight);
 
   // Apply rotation
   let targetAngularVel = 0;
@@ -175,7 +175,7 @@ function checkPlanetProximity(ship, system) {
       const dx = ship.x - px;
       const dy = ship.y - py;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const planetRadius = planet.size * 20; // Visual size
+      const planetRadius = planet.size * PLANET_RADIUS_SCALE;
 
       // Docking range
       if (dist < planetRadius + 40) {
@@ -326,11 +326,13 @@ export function shipBuyUpgrade(ship, upgradeType) {
     scanner: [300, 1000, 3000, 8000],
     cargo: [200, 800, 2500, 7000],
   };
-  const level = ship.upgrades[upgradeType];
-  if (level >= 5) return false; // Max level
-  const cost = costs[upgradeType][level - 1];
+  if (!Object.hasOwn(costs, upgradeType)) return false;
+  const level = Math.round((ship.upgrades[upgradeType] - 1) * 2);
+  if (level < 0 || level >= costs[upgradeType].length) return false;
+  const cost = costs[upgradeType][level];
   if (shipPay(ship, cost)) {
-    ship.upgrades[upgradeType] = level + 0.5; // Each level adds 0.5x
+    ship.upgrades[upgradeType] += 0.5;
+    if (upgradeType === 'tank') ship.maxFuel = MAX_FUEL * ship.upgrades.tank;
     return true;
   }
   return false;

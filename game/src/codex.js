@@ -43,7 +43,7 @@ export function codexDraw(codex, ctx, canvas) {
 function drawCompactCodex(codex, ctx, canvas) {
   const { width, height } = canvas;
   const x = width - 320;
-  const y = 120;
+  const y = 220;
   const w = 300;
   const maxEntries = 5;
 

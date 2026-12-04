@@ -28,7 +28,9 @@ export function planetDockEnter(dock, planet, ship) {
   dock.planet = planet;
   dock.mode = planet.isScanned ? PLANET_SCREEN_MODE.DOCKED : PLANET_SCREEN_MODE.SCANNING;
   dock.scanProgress = 0;
-  dock.scanResults = null;
+  dock.scanResults = planet.isScanned
+    ? { value: planet.discoveryValue || DISCOVERY_VALUE_BASE, resources: planet.resources, type: planet.type }
+    : null;
   dock.miningProgress = 0;
   dock.miningTarget = null;
   dock.message = planet.isScanned ? 'Welcome to ' + planet.name : 'Initiating planetary scan...';
@@ -63,7 +65,7 @@ export function planetDockUpdate(dock, dt, input, ship, world) {
         dock.miningProgress += dt * dock.miningRate / 10;
         if (dock.miningProgress >= 1) {
           dock.miningProgress = 1;
-          collectMinedOre(dock, ship);
+          collectMinedOre(dock, ship, world);
         }
       } else if (dock.miningProgress >= 1) {
         // Mining complete, return to docked
@@ -76,7 +78,7 @@ export function planetDockUpdate(dock, dt, input, ship, world) {
     case PLANET_SCREEN_MODE.DOCKED:
     case PLANET_SCREEN_MODE.SCAN_COMPLETE:
       // Handle input for mining
-      if (input.mineKey && dock.mode === PLANET_SCREEN_MODE.DOCKED) {
+      if (input.mineKey && (dock.mode === PLANET_SCREEN_MODE.DOCKED || dock.mode === PLANET_SCREEN_MODE.SCAN_COMPLETE)) {
         startMining(dock, ship);
       }
       break;
@@ -86,6 +88,7 @@ export function planetDockUpdate(dock, dt, input, ship, world) {
 function completeScan(dock, ship, world) {
   const planet = dock.planet;
   planet.isScanned = true;
+  syncPlanetState(world, planet);
 
   // Calculate discovery value
   const baseValue = planet.discoveryValue || DISCOVERY_VALUE_BASE;
@@ -93,7 +96,7 @@ function completeScan(dock, ship, world) {
   const totalValue = baseValue + bonus;
 
   // Award discovery score
-  world.state.score += totalValue;
+  ship.score += totalValue;
   ship.credits += totalValue; // Also give credits for discovery
 
   // Add to discovery log
@@ -107,6 +110,8 @@ function completeScan(dock, ship, world) {
   };
   dock.discoveryLog.unshift(logEntry);
   if (dock.discoveryLog.length > 50) dock.discoveryLog.pop();
+  world.state.discoveryLog.unshift(logEntry);
+  if (world.state.discoveryLog.length > 50) world.state.discoveryLog.pop();
 
   // Mark system as visited
   world.state.ship.system.isVisited = true;
@@ -153,7 +158,7 @@ function startMining(dock, ship) {
   dock.message = `Mining ${bestResource}...`;
 }
 
-function collectMinedOre(dock, ship) {
+function collectMinedOre(dock, ship, world) {
   const planet = dock.planet;
   const resource = dock.miningTarget;
   const amount = Math.min(5, planet.resources[resource] || 0); // Mine up to 5 at a time
@@ -163,7 +168,7 @@ function collectMinedOre(dock, ship) {
     planet.resources[resource] -= added;
     if (planet.resources[resource] <= 0) delete planet.resources[resource];
 
-    dock.message = `Mined ${added} ${resource}`;
+    dock.message = added > 0 ? `Mined ${added} ${resource}` : 'Cargo hold full';
     dock.messageTimer = 2;
   } else {
     dock.message = 'Depleted';
@@ -171,6 +176,15 @@ function collectMinedOre(dock, ship) {
   }
   dock.miningTarget = null;
   dock.miningProgress = 0;
+  dock.mode = PLANET_SCREEN_MODE.DOCKED;
+  syncPlanetState(world, planet);
+}
+
+function syncPlanetState(world, planet) {
+  const savedPlanet = world.state.ship.system.planets.find(entry => entry.name === planet.name);
+  if (!savedPlanet) return;
+  savedPlanet.isScanned = Boolean(planet.isScanned);
+  savedPlanet.resources = { ...planet.resources };
 }
 
 export function planetDockDraw(dock, ship, ctx, canvas) {
@@ -213,7 +227,7 @@ export function planetDockDraw(dock, ship, ctx, canvas) {
 function drawPlanetBackground(ctx, canvas, planet) {
   const { width, height } = canvas;
   const cx = width / 2;
-  const cy = height / 2 + 50;
+  const cy = height / 2 + 10;
   const radius = Math.min(width, height) * 0.35;
 
   // Atmosphere glow

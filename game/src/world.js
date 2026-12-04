@@ -1,7 +1,7 @@
 // world.js: Holds the state of the game world (Galaxy, Ship, Systems)
 import { generateGalaxy } from './galaxy.js';
 import { createRandom } from './random.js';
-import { SCREEN, EVENT, MAX_FUEL, DISCOVERY_VALUE_BASE, TRADE_STATION_CHANCE } from './config.js';
+import { SCREEN, EVENT, MAX_FUEL, DISCOVERY_VALUE_BASE, TRADE_STATION_CHANCE, PLANET_RADIUS_SCALE } from './config.js';
 
 export const SCREEN_TITLE = SCREEN.TITLE;
 export const SCREEN_PLAY = SCREEN.PLAY;
@@ -19,128 +19,86 @@ export const EVENT_PLANET_SCAN = EVENT.PLANET_SCAN;
 export const EVENT_PLANET_DOCK = EVENT.PLANET_DOCK;
 export const EVENT_TRADE = EVENT.TRADE;
 
-export function createWorld(random) {
-  const galaxy = generateGalaxy(random);
-  const startSystem = galaxy[0];
-
-  const ship = {
-    // Position & velocity (world coordinates in system)
-    x: 0,
-    y: 0,
-    vx: 0,
-    vy: 0,
-    // Orientation
-    angle: -Math.PI / 2,
-    angularVelocity: 0,
-    // Resources
-    fuel: MAX_FUEL,
-    maxFuel: MAX_FUEL,
-    credits: 0,
-    cargo: {},
-    score: 0,
-    // Upgrades
-    upgrades: {
-      thrust: 1.0,
-      tank: 1.0,
-      scanner: 1.0,
-      cargo: 1.0,
-    },
-    // State
-    isDocked: false,
-    dockedPlanet: null,
-    canDock: false,
-    currentSystemId: startSystem.id,
-    system: startSystem,
-    // Input state (set by main.js)
-    thrusting: false,
-    rotatingLeft: false,
-    rotatingRight: false,
-    // Visual
-    engineParticles: [],
-    trailParticles: [],
-    // Constants
-    rotationSpeed: 3.0,
-    rotationDamping: 0.95,
-    linearDamping: 0.99,
-    maxSpeed: 400,
-    thrustPower: 500,
-  };
-
-  return {
-    state: {
-      screen: SCREEN_TITLE,
-      ship: ship,
-      galaxy: galaxy,
+export function createWorld(random, seed = null) {
+  const buildState = () => {
+    const galaxy = Number.isInteger(seed) ? generateGalaxy(createRandom(seed)) : generateGalaxy(random);
+    const startSystem = galaxy[0];
+    const ship = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      angle: -Math.PI / 2,
+      angularVelocity: 0,
+      fuel: MAX_FUEL,
+      maxFuel: MAX_FUEL,
+      credits: 0,
+      cargo: {},
+      score: 0,
+      upgrades: { thrust: 1.0, tank: 1.0, scanner: 1.0, cargo: 1.0 },
+      isDocked: false,
+      dockedPlanet: null,
+      canDock: false,
+      currentSystemId: startSystem.id,
+      system: startSystem,
+      thrusting: false,
+      rotatingLeft: false,
+      rotatingRight: false,
+      engineParticles: [],
+      trailParticles: [],
+      rotationSpeed: 3.0,
+      rotationDamping: 0.95,
+      linearDamping: 0.99,
+      maxSpeed: 400,
+      thrustPower: 500,
+    };
+    return {
+      screen: SCREEN.TITLE,
+      ship,
+      galaxy,
       currentSystem: startSystem,
-      // For starmap
       starmapSelectedSystem: -1,
       starmapHoverSystem: -1,
-      // For planet dock
       dockedPlanet: null,
-      // For economy
       tradeStation: null,
-      // Discovery log
       discoveryLog: [],
-    },
-    reset: () => {
-      const newGalaxy = generateGalaxy(random);
-      const newStartSystem = newGalaxy[0];
-      const newShip = {
-        x: 0, y: 0, vx: 0, vy: 0,
-        angle: -Math.PI / 2, angularVelocity: 0,
-        fuel: MAX_FUEL, maxFuel: MAX_FUEL, credits: 0, cargo: {}, score: 0,
-        upgrades: { thrust: 1.0, tank: 1.0, scanner: 1.0, cargo: 1.0 },
-        isDocked: false, dockedPlanet: null, canDock: false,
-        currentSystemId: newStartSystem.id, system: newStartSystem,
-        thrusting: false, rotatingLeft: false, rotatingRight: false,
-        engineParticles: [], trailParticles: [],
-        rotationSpeed: 3.0, rotationDamping: 0.95, linearDamping: 0.99,
-        maxSpeed: 400, thrustPower: 500,
-      };
-      return {
-        state: {
-          screen: SCREEN_TITLE,
-          ship: newShip,
-          galaxy: newGalaxy,
-          currentSystem: newStartSystem,
-          starmapSelectedSystem: -1,
-          starmapHoverSystem: -1,
-          dockedPlanet: null,
-          tradeStation: null,
-          discoveryLog: [],
-        },
-      };
-    },
-    step: (dt, input, isTitleScreen) => {
-      if (isTitleScreen) return 0;
+    };
+  };
 
-      const state = this.state;
+  const world = {
+    state: buildState(),
+    reset() {
+      world.state = buildState();
+      return world.state;
+    },
+    step(dt, input, isTitleScreen) {
+      if (isTitleScreen) return 0;
+      const state = world.state;
       const ship = state.ship;
       const system = state.currentSystem;
-
-      // Handle screen-specific logic
       switch (state.screen) {
         case SCREEN_SYSTEM:
-          return stepSystem(this, dt, input, ship, system);
+          return stepSystem(world, dt, input, ship, system);
         case SCREEN_STARMAP:
-          return stepStarmap(this, dt, input);
+          return stepStarmap(world, dt, input);
         case SCREEN_PLANET:
-          return stepPlanet(this, dt, input);
+          return stepPlanet(world, dt, input);
         case SCREEN_ECONOMY:
-          return stepEconomy(this, dt, input);
+          return stepEconomy(world, dt, input);
         default:
           return 0;
       }
     },
   };
+  return world;
 }
 
 function stepSystem(world, dt, input, ship, system) {
   if (ship.isDocked) return 0;
 
   // Rotation input
-  if (input.rotateLeft) ship.rotatingLeft = true;
-  if (input.rotateRight) ship.rotatingRight = true;
+  ship.rotatingLeft = Boolean(input.rotateLeft);
+  ship.rotatingRight = Boolean(input.rotateRight);
 
   // Apply rotation
   let targetAngularVel = 0;
@@ -333,7 +291,7 @@ function checkPlanetProximity(ship, system) {
       const dx = ship.x - px;
       const dy = ship.y - py;
       const dist = Math.sqrt(dx * dx + dy * dy);
-      const planetRadius = planet.size * 20;
+      const planetRadius = planet.size * PLANET_RADIUS_SCALE;
 
       if (dist < planetRadius + 40) {
         ship.canDock = true;
@@ -404,11 +362,12 @@ export function shipBuyUpgrade(ship, upgradeType) {
     scanner: [300, 1000, 3000, 8000],
     cargo: [200, 800, 2500, 7000],
   };
-  const level = Math.floor(ship.upgrades[upgradeType] * 2) - 1;
+  const level = Math.round((ship.upgrades[upgradeType] - 1) * 2);
   if (level >= costs[upgradeType].length) return false;
   const cost = costs[upgradeType][level];
   if (shipPay(ship, cost)) {
     ship.upgrades[upgradeType] += 0.5;
+    if (upgradeType === 'tank') ship.maxFuel = MAX_FUEL * ship.upgrades.tank;
     return true;
   }
   return false;

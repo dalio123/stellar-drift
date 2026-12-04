@@ -15,6 +15,7 @@ export const STARMAP_SPEED = 0.005; // For parallax effect
 export const SYSTEM_THRUST = 500;
 export const FUEL_CONSUMPTION_PER_SECOND = 0.1;
 export const MAX_FUEL = 100.0;
+export const PLANET_RADIUS_SCALE = 5;
 export const SHIP_ROTATION_SPEED = 3.0;
 export const SHIP_MAX_SPEED = 400;
 export const SHIP_LINEAR_DAMPING = 0.99;

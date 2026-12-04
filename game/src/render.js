@@ -16,7 +16,7 @@ export const SCREEN_PLAY = SCREEN.PLAY;
 export const SCREEN_PAUSED = SCREEN.PAUSED;
 export const SCREEN_OVER = SCREEN.OVER;
 
-const PANEL = { width: 600, top: 134, line: 34, bottom: 70 };
+const PANEL = { width: 860, top: 120, line: 34, bottom: 75 };
 
 function cachedLabel(prefix) {
   let value = -1;
@@ -37,9 +37,8 @@ export function createRenderer(canvas) {
   const bestLabel = cachedLabel('Best ');
 
   function resize() {
-    const ratio = window.devicePixelRatio || 1;
-    const width = Math.round(window.innerWidth * ratio);
-    const height = Math.round(window.innerHeight * ratio);
+    const width = Math.max(1, Math.round(window.innerWidth));
+    const height = Math.max(1, Math.round(window.innerHeight));
     canvas.width = width;
     canvas.height = height;
     view.scale = Math.min(width / FIELD.width, height / FIELD.height);
@@ -66,11 +65,11 @@ export function createRenderer(canvas) {
     context.lineWidth = 2;
     context.strokeRect(x, y, PANEL.width, height);
     context.textBaseline = 'alphabetic';
-    text(title, FIELD.width / 2, y + 78, 48, titleColor || PALETTE.highlight, 'center');
+    text(title, FIELD.width / 2, y + 76, 40, titleColor || PALETTE.highlight, 'center');
     for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 22, PALETTE.muted, 'center');
+      text(lines[index], FIELD.width / 2, y + PANEL.top + index * PANEL.line, 19, PALETTE.muted, 'center');
     }
-    text(prompt, FIELD.width / 2, y + height - 40, 24, PALETTE.credits, 'center');
+    text(prompt, FIELD.width / 2, y + height - 38, 22, PALETTE.credits, 'center');
   }
 
   const TITLE_LINES = [

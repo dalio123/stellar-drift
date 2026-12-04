@@ -102,6 +102,7 @@ function drawMainStats(hud, ship, ctx, canvas) {
   // Fuel bar
   ctx.fillText('FUEL', x + 12, y + 22);
   drawBar(ctx, x + 12, y + 28, width - 24, 14, fuelPct, fuelColor, `${ship.fuel.toFixed(1)} / ${maxFuel}`);
+  ctx.textAlign = 'left';
 
   // Credits
   ctx.fillStyle = '#f2c94c';
@@ -115,16 +116,17 @@ function drawMainStats(hud, ship, ctx, canvas) {
 function drawCargoSummary(hud, ship, ctx, canvas) {
   const { height } = canvas;
   const x = 20;
-  const y = height - 120;
-  const width = 260;
+  const y = height - 178;
+  const width = 300;
+  const panelHeight = 158;
   const cargoTotal = shipGetCargoTotal(ship);
   const cargoCapacity = shipGetCargoCapacity(ship);
 
   ctx.fillStyle = 'rgba(17, 20, 27, 0.9)';
-  ctx.fillRect(x, y, width, 100);
+  ctx.fillRect(x, y, width, panelHeight);
   ctx.strokeStyle = '#f2c94c';
   ctx.lineWidth = 1;
-  ctx.strokeRect(x, y, width, 100);
+  ctx.strokeRect(x, y, width, panelHeight);
 
   ctx.fillStyle = '#eef1f5';
   ctx.font = '14px system-ui';
@@ -134,22 +136,25 @@ function drawCargoSummary(hud, ship, ctx, canvas) {
   const entries = Object.entries(ship.cargo);
   if (entries.length === 0) {
     ctx.fillStyle = '#8b93a3';
-    ctx.fillText('(Empty)', x + 12, y + 45);
+    ctx.fillText('(Empty)', x + 12, y + 48);
   } else {
-    let lineY = y + 45;
-    for (const [type, amount] of entries) {
+    let lineY = y + 48;
+    for (const [type, amount] of entries.slice(0, 4)) {
       ctx.fillStyle = '#eef1f5';
       ctx.fillText(`${type.toUpperCase()}: ${amount}`, x + 12, lineY);
-      lineY += 20;
+      lineY += 17;
+    }
+    if (entries.length > 4) {
+      ctx.fillStyle = '#8b93a3';
+      ctx.fillText(`+${entries.length - 4} more`, x + 12, lineY);
     }
   }
 
-  // Upgrades summary
   ctx.fillStyle = '#8b93a3';
   ctx.font = '11px system-ui';
   ctx.fillText(
     `ENG ${ship.upgrades.thrust.toFixed(1)}x  TANK ${ship.upgrades.tank.toFixed(1)}x  SCAN ${ship.upgrades.scanner.toFixed(1)}x  CARGO ${ship.upgrades.cargo.toFixed(1)}x`,
-    x + 12, y + 85
+    x + 12, y + 140
   );
 }
 

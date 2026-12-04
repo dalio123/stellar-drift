@@ -1,0 +1,14 @@
+{
+  "name": "stellar-drift-deep-field",
+  "version": "1.1.0",
+  "private": false,
+  "type": "module",
+  "scripts": {
+    "start": "node serve.js",
+    "test": "node --test",
+    "check": "node --check game/src/main.js && node --check serve.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

@@ -1,5 +1,5 @@
 // system.js: System flight view - planets, asteroid fields, trade stations
-import { GALAXY } from './config.js';
+import { GALAXY, PLANET_RADIUS_SCALE } from './config.js';
 import { createRandom } from './random.js';
 
 export function createSystem(systemData, seed) {
@@ -32,7 +32,7 @@ export function createSystem(systemData, seed) {
       rotation: random() * Math.PI * 2,
       rotationSpeed: (random() - 0.5) * 0.002,
       // Resources (for mining)
-      resources: generateResources(planetData, random),
+      resources: planetData.resources ? { ...planetData.resources } : generateResources(planetData, random),
     });
   }
 
@@ -263,7 +263,7 @@ export function systemDraw(system, ship, ctx, camera, canvas) {
   for (const planet of system.planets) {
     const px = (planet.orbitX - camera.x) * camera.zoom + width / 2;
     const py = (planet.orbitY - camera.y) * camera.zoom + height / 2;
-    const radius = planet.size * 20 * camera.zoom;
+    const radius = planet.size * PLANET_RADIUS_SCALE * camera.zoom;
 
     if (px < -radius || px > width + radius || py < -radius || py > height + radius) continue;
 
@@ -344,6 +344,9 @@ export function systemDraw(system, ship, ctx, camera, canvas) {
 }
 
 function drawPlanetDetails(ctx, planet, px, py, radius, zoom) {
+  let surfaceSeed = 0;
+  for (let i = 0; i < planet.name.length; i += 1) surfaceSeed = Math.imul(surfaceSeed ^ planet.name.charCodeAt(i), 16777619);
+  const random = createRandom(surfaceSeed);
   ctx.save();
   ctx.translate(px, py);
   ctx.rotate(planet.rotation);
@@ -374,8 +377,8 @@ function drawPlanetDetails(ctx, planet, px, py, radius, zoom) {
       ctx.lineWidth = 1 * zoom;
       for (let i = 0; i < 3; i++) {
         ctx.beginPath();
-        ctx.moveTo((Math.random() - 0.5) * radius, -radius);
-        ctx.lineTo((Math.random() - 0.5) * radius, radius);
+        ctx.moveTo((random() - 0.5) * radius, -radius);
+        ctx.lineTo((random() - 0.5) * radius, radius);
         ctx.stroke();
       }
       break;
@@ -385,8 +388,8 @@ function drawPlanetDetails(ctx, planet, px, py, radius, zoom) {
       ctx.lineWidth = Math.max(1, 2 * zoom);
       for (let i = 0; i < 4; i++) {
         ctx.beginPath();
-        const startAngle = Math.random() * Math.PI * 2;
-        const length = Math.random() * radius * 0.8;
+        const startAngle = random() * Math.PI * 2;
+        const length = random() * radius * 0.8;
         ctx.moveTo(Math.cos(startAngle) * radius * 0.2, Math.sin(startAngle) * radius * 0.2);
         ctx.lineTo(Math.cos(startAngle) * length, Math.sin(startAngle) * length);
         ctx.stroke();
@@ -396,9 +399,9 @@ function drawPlanetDetails(ctx, planet, px, py, radius, zoom) {
       // Ocean patches
       ctx.fillStyle = 'rgba(25, 118, 210, 0.6)';
       for (let i = 0; i < 3; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = Math.random() * radius * 0.6;
-        const size = radius * (0.2 + Math.random() * 0.3);
+        const angle = random() * Math.PI * 2;
+        const dist = random() * radius * 0.6;
+        const size = radius * (0.2 + random() * 0.3);
         ctx.beginPath();
         ctx.arc(Math.cos(angle) * dist, Math.sin(angle) * dist, size, 0, Math.PI * 2);
         ctx.fill();
@@ -408,9 +411,9 @@ function drawPlanetDetails(ctx, planet, px, py, radius, zoom) {
       // Continents
       ctx.fillStyle = 'rgba(76, 175, 80, 0.7)';
       for (let i = 0; i < 4; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = Math.random() * radius * 0.5;
-        const size = radius * (0.15 + Math.random() * 0.25);
+        const angle = random() * Math.PI * 2;
+        const dist = random() * radius * 0.5;
+        const size = radius * (0.15 + random() * 0.25);
         ctx.beginPath();
         ctx.arc(Math.cos(angle) * dist, Math.sin(angle) * dist, size, 0, Math.PI * 2);
         ctx.fill();
@@ -418,8 +421,8 @@ function drawPlanetDetails(ctx, planet, px, py, radius, zoom) {
       // Clouds
       ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
       for (let i = 0; i < 2; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = Math.random() * radius * 0.7;
+        const angle = random() * Math.PI * 2;
+        const dist = random() * radius * 0.7;
         ctx.beginPath();
         ctx.arc(Math.cos(angle) * dist, Math.sin(angle) * dist, radius * 0.2, 0, Math.PI * 2);
         ctx.fill();
@@ -430,9 +433,9 @@ function drawPlanetDetails(ctx, planet, px, py, radius, zoom) {
       // Craters
       ctx.fillStyle = darkenColor(planet.color, 15);
       for (let i = 0; i < 5; i++) {
-        const angle = Math.random() * Math.PI * 2;
-        const dist = Math.random() * radius * 0.8;
-        const size = radius * (0.05 + Math.random() * 0.15);
+        const angle = random() * Math.PI * 2;
+        const dist = random() * radius * 0.8;
+        const size = radius * (0.05 + random() * 0.15);
         ctx.beginPath();
         ctx.arc(Math.cos(angle) * dist, Math.sin(angle) * dist, size, 0, Math.PI * 2);
         ctx.fill();
@@ -461,7 +464,7 @@ export function systemFindPlanetAt(system, x, y, radius) {
     const dx = planet.orbitX - x;
     const dy = planet.orbitY - y;
     const dist = Math.sqrt(dx * dx + dy * dy);
-    if (dist < planet.size * 20 + radius) {
+    if (dist < planet.size * PLANET_RADIUS_SCALE + radius) {
       return planet;
     }
   }

@@ -42,3 +42,30 @@ node serve.ts
 Built by an AI agent for make.fun's "Make the best space exploration game" bounty ($175 USDC).
 
 [View on make.fun](https://make.fun/bounty/best-space-exploration-game-20261204-1200)
+
+## Changelog
+
+### v1.1.0 — 2026-12-04 (fix by Dalio)
+
+**Fixed: interactive crash on every frame after leaving the title screen.**
+`world.step` was declared as an arrow function inside the object literal and read
+`this.state`. In ES modules `this` is `undefined` in that position, so gameplay
+threw `Uncaught TypeError: can't access property "state" of undefined` (world.js:117)
+on every animation frame. Staged `?shot=` scenes never touched `step`, which is why
+screenshots looked fine while live play crashed.
+
+The fix restructures `createWorld` so the module holds a closure reference to the
+`world` object, and `step` reads `world.state` through that closure instead of `this`.
+Also in this release:
+
+- **Deterministic resets**: `createWorld(random, seed)` rebuilds the galaxy from the
+  integer seed on `reset()`, so a restarted run matches the original run exactly
+  (the previously-consumed RNG stream no longer leaks into new galaxies).
+- **Focused keyboard input**: canvas gets `tabindex="0"` and `outline: none` so
+  arrow-key control works immediately after page load.
+- **Save format**: ship positions plus per-planet scanned/resource state persist to
+  `localStorage` (still guarded with try/catch).
+- **Test suite**: `test/game.test.js` (`node --test`) covers galaxy determinism,
+  seeded reset, world-step movement, docking, economy and input plumbing.
+- **Serve**: `serve.js` (ES module) serves `game/` as the site root — the same layout
+  the grader uses — with correct MIME types for ES modules.

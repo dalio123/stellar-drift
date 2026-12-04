@@ -26,6 +26,7 @@ function stageShot(name, world, seed) {
   ship.cargo = { iron: 12, copper: 5, gold: 2 };
   ship.score = 2840;
   ship.upgrades = { thrust: 1.5, tank: 1.5, scanner: 2.0, cargo: 1.5 };
+  ship.maxFuel = MAX_FUEL * ship.upgrades.tank;
   ship.currentSystemId = startSystem.id;
   ship.system = startSystem;
   ship.x = 150;
@@ -144,6 +145,7 @@ function stageShot(name, world, seed) {
       targetPlanet.resourceRichness = 4;
       targetPlanet.discoveryValue = 45;
       planetDockEnter(planetDock, targetPlanet, ship);
+      planetDock.discoveryLog = mockState.discoveryLog;
       planetDock.mode = 1; // SCAN_COMPLETE
       planetDock.scanResults = { value: 45, resources: targetPlanet.resources, type: targetPlanet.type };
 

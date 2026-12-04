@@ -50,7 +50,8 @@ export function economyUpdate(econ, dt, input, ship) {
 
   // Confirm action
   if (input.confirmPressed) {
-    handleConfirm(econ, ship);
+    const result = handleConfirm(econ, ship);
+    if (result === 'exit') return 'exit';
   }
 
   // Back
@@ -170,7 +171,7 @@ function buyUpgrade(econ, ship, index) {
     cargo: [200, 800, 2500, 7000],
   };
 
-  const level = Math.floor(ship.upgrades[type] * 2) - 1; // 1.0->0, 1.5->1, 2.0->2...
+  const level = Math.round((ship.upgrades[type] - 1) * 2); // 1.0->0, 1.5->1, 2.0->2...
   if (level >= costs[type].length) {
     econ.message = `${type.toUpperCase()} maxed out`;
     econ.messageTimer = 2;
@@ -185,6 +186,7 @@ function buyUpgrade(econ, ship, index) {
   }
 
   ship.upgrades[type] += 0.5;
+  if (type === 'tank') ship.maxFuel = MAX_FUEL * ship.upgrades.tank;
   econ.message = `${type.toUpperCase()} upgraded to ${ship.upgrades[type].toFixed(1)}x`;
   econ.messageTimer = 2;
 }
@@ -269,7 +271,7 @@ export function economyDraw(econ, ship, ctx, canvas) {
       };
       for (let i = 0; i < upgradeTypes.length; i++) {
         const type = upgradeTypes[i];
-        const level = Math.floor(ship.upgrades[type] * 2) - 1;
+        const level = Math.round((ship.upgrades[type] - 1) * 2);
         if (level >= costs[type].length) {
           lines.push(`  ${type.toUpperCase()}: MAXED`);
         } else {
@@ -339,7 +341,7 @@ function isLineSelectable(mode, lineIndex, ship) {
     const selectableLines = [];
     for (let i = 0; i < upgradeTypes.length; i++) {
       const type = upgradeTypes[i];
-      const level = Math.floor(ship.upgrades[type] * 2) - 1;
+      const level = Math.round((ship.upgrades[type] - 1) * 2);
       if (level < costs[type].length) selectableLines.push(4 + i * 2);
     }
     return selectableLines.includes(lineIndex);
@@ -362,7 +364,7 @@ function getSelectableIndex(mode, lineIndex, ship) {
     let idx = 0;
     for (let i = 0; i < upgradeTypes.length; i++) {
       const type = upgradeTypes[i];
-      const level = Math.floor(ship.upgrades[type] * 2) - 1;
+      const level = Math.round((ship.upgrades[type] - 1) * 2);
       if (level < costs[type].length) {
         if (4 + i * 2 === lineIndex) return idx;
         idx++;
