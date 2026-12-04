@@ -12,7 +12,7 @@ Explore a living galaxy of 120 star systems, each with unique planets to discove
 
 ```bash
 # Serve locally
-node serve.ts
+node serve.js        # or: npm start
 # Open http://localhost:8080
 ```
 
